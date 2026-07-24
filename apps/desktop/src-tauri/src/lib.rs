@@ -327,7 +327,7 @@ fn clone_repository(
     }
 
     launch_smartgit(&destination, smartgit_path)?;
-    Ok(destination.to_string_lossy().into_owned())
+    Ok(command_path(&destination).to_string_lossy().into_owned())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
