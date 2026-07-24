@@ -4,9 +4,9 @@ version = "0.1.0"
 description = "Reference broker for the repo: URI scheme"
 authors = ["OpenRepo contributors"]
 license = "MIT"
-repository = "https://github.com/1000heads-luke/OpenRepo"
+repository = "https://github.com/lucanos/OpenRepo"
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.88.0"
 
 [lib]
 name = "openrepo_lib"
