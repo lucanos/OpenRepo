@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-types/
+*.tsbuildinfo
 target/
 *.log
 .DS_Store
