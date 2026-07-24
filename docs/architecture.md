@@ -5,13 +5,14 @@ GitHub / Bitbucket page
         │ provider adapter extracts canonical remote
         ▼
 WebExtension content script
-        │ repo:open?remote=…&remote-name=…
+        │ repo://host/path?vcs=git
         ▼
 Operating-system URI registration
         │
         ▼
 Tauri deep-link receiver
         │ parse + validate (@openrepo/protocol)
+        │ select VCS, transport, and client
         │ normalize + match (@openrepo/core)
         ▼
 Repository choice ─── no match ───► confirmation-first clone flow
@@ -27,6 +28,12 @@ The TypeScript packages define portable behavior and are independently tested.
 The Rust host owns privileged operations: filesystem scanning, reading Git
 configuration, cloning, process launch, and protocol registration. The UI
 receives structured values rather than command strings.
+
+Transport-neutral locators are resolved through VCS and host adapters. The
+first adapter recognizes GitHub, Bitbucket, and GitLab SSH conventions and
+otherwise offers HTTPS without inventing generic SSH usernames or ports.
+Client identifiers resolve through explicit registry metadata; compound slugs
+are never split to guess fallbacks.
 
 ## Repository discovery
 

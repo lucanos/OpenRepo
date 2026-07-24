@@ -4,6 +4,8 @@ export const MAX_VALUE_LENGTH = 2_048;
 export const coreParameterNames = [
   "remote",
   "remote-name",
+  "vcs",
+  "client",
   "branch",
   "tag",
   "commit",
@@ -13,15 +15,44 @@ export const coreParameterNames = [
 
 export type RepoAction = "open";
 
+export interface RepositoryLocator {
+  host: string;
+  path: string;
+  port?: number;
+}
+
+export interface ExtensionParameter {
+  name: string;
+  values: string[];
+}
+
 export interface RepoIntent {
   action: RepoAction;
-  remote: string;
   remoteName: string;
+  extensions: ExtensionParameter[];
+  locator?: RepositoryLocator;
+  remote?: string;
+  vcs?: string;
+  client?: string;
   branch?: string;
   tag?: string;
   commit?: string;
   path?: string;
   line?: number;
+}
+
+export interface CreateRepoIntent {
+  locator?: RepositoryLocator;
+  remote?: string;
+  remoteName?: string;
+  vcs?: string;
+  client?: string;
+  branch?: string;
+  tag?: string;
+  commit?: string;
+  path?: string;
+  line?: number;
+  extensions?: ExtensionParameter[];
 }
 
 export class RepoUriError extends Error {
@@ -31,7 +62,7 @@ export class RepoUriError extends Error {
       | "invalid-scheme"
       | "invalid-shape"
       | "unsupported-action"
-      | "missing-remote"
+      | "missing-repository"
       | "duplicate-parameter"
       | "invalid-parameter"
       | "ambiguous-revision"
@@ -42,10 +73,18 @@ export class RepoUriError extends Error {
   }
 }
 
+const coreParameterSet = new Set<string>(coreParameterNames);
 const controlCharacters = /[\u0000-\u001f\u007f]/u;
 const remoteNamePattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
+const identifierPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const scpLikeRemotePattern =
   /^(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9.-]+):([^\\?#]+)$/u;
+const forbiddenEndpointSchemes = new Set([
+  "data:",
+  "file:",
+  "javascript:",
+  "repo:",
+]);
 
 function singleValue(
   params: URLSearchParams,
@@ -73,10 +112,10 @@ function singleValue(
   return value;
 }
 
-function validateRemote(remote: string): void {
+function validateEndpoint(remote: string): void {
   if (remote.includes("\\") || remote.includes("?") || remote.includes("#")) {
     throw new RepoUriError(
-      "The remote must not contain backslashes, a query, or a fragment.",
+      "The remote endpoint must not contain backslashes, a query, or a fragment.",
       "invalid-parameter",
     );
   }
@@ -88,32 +127,26 @@ function validateRemote(remote: string): void {
     parsed = new URL(remote);
   } catch {
     throw new RepoUriError(
-      "The remote is not a supported Git URL.",
+      "The remote endpoint is not a supported absolute URI.",
       "invalid-parameter",
     );
   }
 
-  if (!["https:", "ssh:", "git:"].includes(parsed.protocol)) {
+  if (forbiddenEndpointSchemes.has(parsed.protocol) || !parsed.hostname) {
     throw new RepoUriError(
-      "Only HTTPS, SSH, Git, and SCP-like remotes are supported.",
+      "The remote endpoint uses a forbidden scheme or has no host.",
       "invalid-parameter",
     );
   }
-  if (!parsed.hostname || parsed.password) {
+  if (parsed.password || (parsed.protocol === "https:" && parsed.username)) {
     throw new RepoUriError(
-      "The remote host is missing or the remote contains a password.",
-      "invalid-parameter",
-    );
-  }
-  if (parsed.protocol === "https:" && parsed.username) {
-    throw new RepoUriError(
-      "HTTPS remotes must not contain embedded credentials.",
+      "The remote endpoint must not contain embedded credentials.",
       "invalid-parameter",
     );
   }
 }
 
-function validateRepositoryPath(path: string): void {
+function validateRelativePath(path: string): void {
   const segments = path.split("/");
   if (
     path.startsWith("/") ||
@@ -129,55 +162,64 @@ function validateRepositoryPath(path: string): void {
   }
 }
 
-export function parseRepoUri(input: string): RepoIntent {
-  if (input.length > MAX_URI_LENGTH) {
-    throw new RepoUriError("The URI exceeds 8,192 characters.", "too-long");
-  }
-  if (!input.toLowerCase().startsWith("repo:")) {
-    throw new RepoUriError("Expected the repo: scheme.", "invalid-scheme");
-  }
-  if (input.includes("#")) {
-    throw new RepoUriError("Fragments are not supported.", "invalid-shape");
-  }
-
-  const opaque = input.slice(5);
-  if (opaque.startsWith("//")) {
+function validateLocatorPath(path: string): void {
+  if (!path) {
     throw new RepoUriError(
-      "Hierarchical repo:// URIs are not part of this specification.",
-      "invalid-shape",
+      "A hierarchical repository locator requires a path.",
+      "missing-repository",
     );
   }
+  validateRelativePath(path);
+}
 
-  const questionMark = opaque.indexOf("?");
-  if (questionMark < 0) {
-    throw new RepoUriError(
-      "A query containing remote is required.",
-      "missing-remote",
-    );
-  }
+function collectExtensions(params: URLSearchParams): ExtensionParameter[] {
+  const names = [...new Set(params.keys())].filter(
+    (name) => !coreParameterSet.has(name),
+  );
+  return names.flatMap((name) => {
+    if (
+      !name ||
+      name.length > 128 ||
+      controlCharacters.test(name) ||
+      name === "__proto__"
+    ) {
+      return [];
+    }
+    const values = params
+      .getAll(name)
+      .filter(
+        (value) =>
+          value.length <= MAX_VALUE_LENGTH && !controlCharacters.test(value),
+      );
+    return values.length > 0 ? [{ name, values }] : [];
+  });
+}
 
-  const actionText = opaque.slice(0, questionMark).toLowerCase();
-  if (actionText !== "" && actionText !== "open") {
-    throw new RepoUriError(
-      `Unsupported repo: action "${actionText}".`,
-      "unsupported-action",
-    );
-  }
-
-  const params = new URLSearchParams(opaque.slice(questionMark + 1));
+function parseParameters(
+  params: URLSearchParams,
+): Omit<RepoIntent, "action" | "locator"> {
   const remote = singleValue(params, "remote");
-  if (!remote) {
-    throw new RepoUriError(
-      'The required "remote" parameter is missing.',
-      "missing-remote",
-    );
-  }
-  validateRemote(remote);
+  if (remote) validateEndpoint(remote);
 
   const remoteName = singleValue(params, "remote-name") ?? "origin";
   if (!remoteNamePattern.test(remoteName)) {
     throw new RepoUriError(
-      '"remote-name" must be a conservative Git remote name.',
+      '"remote-name" must be a conservative local remote alias.',
+      "invalid-parameter",
+    );
+  }
+
+  const vcs = singleValue(params, "vcs");
+  const client = singleValue(params, "client");
+  if (vcs && !identifierPattern.test(vcs)) {
+    throw new RepoUriError(
+      '"vcs" must be a lowercase hyphenated identifier.',
+      "invalid-parameter",
+    );
+  }
+  if (client && !identifierPattern.test(client)) {
+    throw new RepoUriError(
+      '"client" must be a lowercase hyphenated identifier.',
       "invalid-parameter",
     );
   }
@@ -193,7 +235,7 @@ export function parseRepoUri(input: string): RepoIntent {
   }
 
   const path = singleValue(params, "path");
-  if (path) validateRepositoryPath(path);
+  if (path) validateRelativePath(path);
 
   const lineText = singleValue(params, "line");
   let line: number | undefined;
@@ -208,9 +250,11 @@ export function parseRepoUri(input: string): RepoIntent {
   }
 
   return {
-    action: "open",
-    remote,
     remoteName,
+    extensions: collectExtensions(params),
+    ...(remote ? { remote } : {}),
+    ...(vcs ? { vcs } : {}),
+    ...(client ? { client } : {}),
     ...(branch ? { branch } : {}),
     ...(tag ? { tag } : {}),
     ...(commit ? { commit } : {}),
@@ -219,21 +263,154 @@ export function parseRepoUri(input: string): RepoIntent {
   };
 }
 
-export function createRepoUri(
-  intent: Omit<RepoIntent, "action" | "remoteName"> & {
-    remoteName?: string;
-  },
-  options: { shorthand?: boolean } = {},
-): string {
-  const params = new URLSearchParams();
-  params.set("remote", intent.remote);
+function parseHierarchicalUri(input: string): RepoIntent {
+  const rawHierarchy = input.slice("repo://".length).split(/[?#]/u, 1)[0] ?? "";
+  const rawPath = rawHierarchy.slice(rawHierarchy.indexOf("/") + 1);
+  try {
+    if (
+      decodeURIComponent(rawPath)
+        .split("/")
+        .some((segment) => segment === "." || segment === "..")
+    ) {
+      throw new RepoUriError(
+        "Repository locators must not contain dot segments.",
+        "invalid-parameter",
+      );
+    }
+  } catch (error) {
+    if (error instanceof RepoUriError) throw error;
+    throw new RepoUriError(
+      "The repository path contains invalid percent encoding.",
+      "invalid-parameter",
+    );
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(input);
+  } catch {
+    throw new RepoUriError(
+      "The hierarchical repository locator is invalid.",
+      "invalid-shape",
+    );
+  }
+  if (
+    parsed.protocol.toLowerCase() !== "repo:" ||
+    !parsed.hostname ||
+    parsed.username ||
+    parsed.password
+  ) {
+    throw new RepoUriError(
+      "A repository locator requires a host and must not contain user information.",
+      "invalid-shape",
+    );
+  }
+
+  let path: string;
+  try {
+    path = decodeURIComponent(parsed.pathname).replace(/^\/+/u, "");
+  } catch {
+    throw new RepoUriError(
+      "The repository path contains invalid percent encoding.",
+      "invalid-parameter",
+    );
+  }
+  validateLocatorPath(path);
+
+  const port = parsed.port ? Number(parsed.port) : undefined;
+  return {
+    action: "open",
+    locator: {
+      host: parsed.hostname.toLowerCase(),
+      path,
+      ...(port !== undefined ? { port } : {}),
+    },
+    ...parseParameters(parsed.searchParams),
+  };
+}
+
+export function parseRepoUri(input: string): RepoIntent {
+  if (input.length > MAX_URI_LENGTH) {
+    throw new RepoUriError("The URI exceeds 8,192 characters.", "too-long");
+  }
+  if (!input.toLowerCase().startsWith("repo:")) {
+    throw new RepoUriError("Expected the repo: scheme.", "invalid-scheme");
+  }
+  if (input.includes("#")) {
+    throw new RepoUriError("Fragments are not supported.", "invalid-shape");
+  }
+
+  const schemeSpecific = input.slice(5);
+  if (schemeSpecific.startsWith("//")) return parseHierarchicalUri(input);
+
+  const questionMark = schemeSpecific.indexOf("?");
+  if (questionMark < 0) {
+    throw new RepoUriError(
+      "An endpoint-form URI requires a query containing remote.",
+      "missing-repository",
+    );
+  }
+
+  const actionText = schemeSpecific.slice(0, questionMark).toLowerCase();
+  if (actionText !== "" && actionText !== "open") {
+    throw new RepoUriError(
+      `Unsupported repo: action "${actionText}".`,
+      "unsupported-action",
+    );
+  }
+
+  const parameters = parseParameters(
+    new URLSearchParams(schemeSpecific.slice(questionMark + 1)),
+  );
+  if (!parameters.remote) {
+    throw new RepoUriError(
+      'The endpoint form requires the "remote" parameter.',
+      "missing-repository",
+    );
+  }
+  return { action: "open", ...parameters };
+}
+
+function appendParameters(
+  params: URLSearchParams,
+  intent: CreateRepoIntent,
+): void {
+  if (intent.remote) params.set("remote", intent.remote);
   if (intent.remoteName) params.set("remote-name", intent.remoteName);
+  if (intent.vcs) params.set("vcs", intent.vcs);
+  if (intent.client) params.set("client", intent.client);
   if (intent.branch) params.set("branch", intent.branch);
   if (intent.tag) params.set("tag", intent.tag);
   if (intent.commit) params.set("commit", intent.commit);
   if (intent.path) params.set("path", intent.path);
   if (intent.line !== undefined) params.set("line", String(intent.line));
-  const uri = `repo:${options.shorthand ? "" : "open"}?${params.toString()}`;
+  for (const extension of intent.extensions ?? []) {
+    for (const value of extension.values) params.append(extension.name, value);
+  }
+}
+
+export function createRepoUri(
+  intent: CreateRepoIntent,
+  options: { shorthand?: boolean } = {},
+): string {
+  const params = new URLSearchParams();
+  appendParameters(params, intent);
+
+  let uri: string;
+  if (intent.locator) {
+    const port =
+      intent.locator.port === undefined ? "" : `:${intent.locator.port}`;
+    const path = intent.locator.path
+      .split("/")
+      .map((segment) => encodeURIComponent(segment))
+      .join("/");
+    uri = `repo://${intent.locator.host}${port}/${path}`;
+    const query = params.toString();
+    if (query) uri += `?${query}`;
+  } else {
+    uri = `repo:${options.shorthand ? "" : "open"}?${params.toString()}`;
+  }
+
   parseRepoUri(uri);
   return uri;
 }

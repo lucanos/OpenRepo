@@ -14,8 +14,14 @@ OpenRepo, SmartGit, a particular Git host, or a particular operating system.
 - Spawn executables with argument arrays; never interpolate through a shell.
 - Never clone or add a remote without an explicit user confirmation.
 - Keep repository identity matching transport-neutral.
-- `repo:?remote=…` and `repo:open?remote=…` must remain synonymous.
+- Keep the scheme VCS-neutral; Git is the first adapter, not the protocol.
+- `repo://host/path` is the preferred locator for the default `open` action.
+- `repo:?remote=…` and `repo:open?remote=…` remain synonymous endpoint forms.
 - `remote-name` is advisory and defaults to `origin`.
+- `client` and `vcs` are advisory identifiers, never executable input.
+- Unknown parameters are inert unless a trusted registered component explicitly
+  owns and validates them. Never forward them generically.
+- Client fallback chains are explicit registry metadata. Never split slugs.
 - Reject ambiguous revision selectors (`branch`, `tag`, or `commit` together).
 - Repository-relative `path` values must not escape the repository.
 

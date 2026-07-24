@@ -84,6 +84,7 @@ label {
 }
 
 input,
+select,
 textarea {
   width: 100%;
   padding: 10px 12px;
@@ -171,6 +172,7 @@ footer {
   }
 
   input,
+  select,
   textarea {
     background: #111722;
     border-color: #465268;

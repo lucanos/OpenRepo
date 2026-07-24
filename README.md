@@ -6,9 +6,15 @@ user decides which local application handles it.
 
 The first vertical slice supports:
 
+- transport-neutral `repo://host/repository` locators
 - `repo:?remote=…` and `repo:open?remote=…`
+- advisory VCS and preferred-client hints
+- inert, safely ignored extension parameters
 - GitHub and Bitbucket Cloud repository pages
-- matching existing clones across HTTPS, SSH, SCP-like, and `git://` remotes
+- extension choices for the default client, SmartGit, GitHub Desktop,
+  GitKraken, Tower, VS Code, and Copilot in VS Code
+- matching existing clones across locator, HTTPS, SSH, SCP-like, and `git://`
+  forms
 - opening a matching clone in SmartGit
 - a confirmation-first clone flow with `remote-name` defaulting to `origin`
 
@@ -46,7 +52,8 @@ registered `repo:` handler.
 ## Status
 
 This is an early reference implementation. URI inputs are untrusted, cloning
-requires confirmation, and only SmartGit is supported as a desktop target.
+requires confirmation, Git is the only acquisition adapter, and SmartGit is
+the only installed desktop integration currently implemented.
 
 ## License
 

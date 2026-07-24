@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@openrepo/core": "0.1.0",
+    "@openrepo/integrations": "0.1.0",
     "@openrepo/protocol": "0.1.0",
     "@tauri-apps/api": "^2.7.0",
     "@tauri-apps/plugin-deep-link": "^2.4.0"

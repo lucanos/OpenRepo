@@ -9,6 +9,10 @@ describe("provider adapters", () => {
       ),
     ).toEqual({
       provider: "github",
+      locator: {
+        host: "github.com",
+        path: "acme/widget.git",
+      },
       remote: "https://github.com/acme/widget.git",
       remoteName: "github",
       owner: "acme",
@@ -23,6 +27,10 @@ describe("provider adapters", () => {
       ),
     ).toMatchObject({
       provider: "bitbucket",
+      locator: {
+        host: "bitbucket.org",
+        path: "acme/widget.git",
+      },
       remote: "https://bitbucket.org/acme/widget.git",
       remoteName: "bitbucket",
     });

@@ -1,13 +1,22 @@
+import {
+  connectionCandidates,
+  suggestedRepositoryName,
+  type ConnectionTransport,
+} from "@openrepo/core";
+import { resolveClientPreference } from "@openrepo/integrations";
+import { parseRepoUri, type RepoIntent } from "@openrepo/protocol";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
-import { suggestedRepositoryName } from "@openrepo/core";
-import { parseRepoUri, type RepoIntent } from "@openrepo/protocol";
 import "./styles.css";
 
 interface IndexedRepository {
   path: string;
   remotes: Array<{ name: string; url: string }>;
 }
+
+type ClientHintPolicy = "honor" | "ignore";
+type UnavailableClientPolicy = "fallback" | "ask" | "cancel";
+type TransportPreference = "ssh-https" | "https-ssh";
 
 const root = document.querySelector<HTMLElement>("#app");
 if (!root) throw new Error("Application root is missing.");
@@ -25,6 +34,28 @@ root.innerHTML = `
     <p>Enter one folder per line. OpenRepo scans only these folders.</p>
     <textarea id="roots" rows="3" placeholder="C:\\Repos&#10;D:\\Projects"></textarea>
     <label>
+      Preferred Git transport
+      <select id="transport-preference">
+        <option value="ssh-https">SSH, then HTTPS</option>
+        <option value="https-ssh">HTTPS, then SSH</option>
+      </select>
+    </label>
+    <label>
+      Client hints in links
+      <select id="client-hint-policy">
+        <option value="honor">Honor preferred client</option>
+        <option value="ignore">Ignore and use my default</option>
+      </select>
+    </label>
+    <label>
+      If the preferred client is unavailable
+      <select id="unavailable-client-policy">
+        <option value="fallback">Use fallback or default</option>
+        <option value="ask">Ask before falling back</option>
+        <option value="cancel">Cancel the request</option>
+      </select>
+    </label>
+    <label>
       SmartGit executable override
       <input id="smartgit-path" placeholder="Leave blank to auto-detect" />
     </label>
@@ -40,10 +71,25 @@ root.innerHTML = `
 const rootsInput = document.querySelector<HTMLTextAreaElement>("#roots")!;
 const smartGitInput =
   document.querySelector<HTMLInputElement>("#smartgit-path")!;
+const transportInput = document.querySelector<HTMLSelectElement>(
+  "#transport-preference",
+)!;
+const clientHintInput = document.querySelector<HTMLSelectElement>(
+  "#client-hint-policy",
+)!;
+const unavailableClientInput = document.querySelector<HTMLSelectElement>(
+  "#unavailable-client-policy",
+)!;
 const requestPanel = document.querySelector<HTMLElement>("#request")!;
 
 rootsInput.value = localStorage.getItem("openrepo.roots") ?? "";
 smartGitInput.value = localStorage.getItem("openrepo.smartgit") ?? "";
+transportInput.value =
+  localStorage.getItem("openrepo.transport") ?? "ssh-https";
+clientHintInput.value =
+  localStorage.getItem("openrepo.client-hints") ?? "honor";
+unavailableClientInput.value =
+  localStorage.getItem("openrepo.unavailable-client") ?? "fallback";
 
 function configuredRoots(): string[] {
   return rootsInput.value
@@ -52,9 +98,21 @@ function configuredRoots(): string[] {
     .filter(Boolean);
 }
 
+function preferredTransports(): ConnectionTransport[] {
+  return (transportInput.value as TransportPreference) === "https-ssh"
+    ? ["https", "ssh"]
+    : ["ssh", "https"];
+}
+
 function saveSettings(): void {
   localStorage.setItem("openrepo.roots", rootsInput.value);
   localStorage.setItem("openrepo.smartgit", smartGitInput.value.trim());
+  localStorage.setItem("openrepo.transport", transportInput.value);
+  localStorage.setItem("openrepo.client-hints", clientHintInput.value);
+  localStorage.setItem(
+    "openrepo.unavailable-client",
+    unavailableClientInput.value,
+  );
 }
 
 document.querySelector("#save-settings")?.addEventListener("click", () => {
@@ -75,6 +133,24 @@ function setStatus(
   requestPanel.innerHTML = `<h2>Status</h2><p class="${tone}">${escapeHtml(message)}</p>`;
 }
 
+function repositoryLabel(intent: RepoIntent): string {
+  if (intent.locator) {
+    const port = intent.locator.port ? `:${intent.locator.port}` : "";
+    return `repo://${intent.locator.host}${port}/${intent.locator.path}`;
+  }
+  return intent.remote ?? "repository";
+}
+
+function endpointForIntent(intent: RepoIntent): string | undefined {
+  if (intent.vcs && intent.vcs !== "git") return undefined;
+  if (intent.remote) return intent.remote;
+  if (!intent.locator) return undefined;
+  return connectionCandidates(intent.locator, {
+    ...(intent.vcs ? { vcs: intent.vcs } : {}),
+    preferredTransports: preferredTransports(),
+  })[0]?.endpoint;
+}
+
 async function openRepository(path: string): Promise<void> {
   setStatus(`Opening ${path} in SmartGit…`, "neutral");
   try {
@@ -88,13 +164,28 @@ async function openRepository(path: string): Promise<void> {
   }
 }
 
+function renderClientFallback(
+  uri: string,
+  requested: string,
+  selected: string,
+): void {
+  requestPanel.innerHTML = `
+    <h2>Preferred client unavailable</h2>
+    <p><strong>${escapeHtml(requested)}</strong> is not installed or supported by this OpenRepo build.</p>
+    <button id="confirm-client-fallback">Continue with ${escapeHtml(selected)}</button>
+  `;
+  requestPanel
+    .querySelector("#confirm-client-fallback")
+    ?.addEventListener("click", () => void handleRepoUri(uri, true));
+}
+
 function renderMultipleMatches(
   intent: RepoIntent,
   repositories: IndexedRepository[],
 ): void {
   requestPanel.innerHTML = `
     <h2>Choose a local clone</h2>
-    <p>More than one working copy matches <strong>${escapeHtml(intent.remote)}</strong>.</p>
+    <p>More than one working copy matches <strong>${escapeHtml(repositoryLabel(intent))}</strong>.</p>
     <div class="choices">
       ${repositories
         .map(
@@ -114,14 +205,15 @@ function renderMultipleMatches(
     });
 }
 
-function renderCloneFlow(intent: RepoIntent): void {
-  const name = suggestedRepositoryName(intent.remote);
+function renderCloneFlow(intent: RepoIntent, remote: string): void {
+  const name = suggestedRepositoryName(intent.locator ?? remote);
   const firstRoot = configuredRoots()[0] ?? "";
   requestPanel.innerHTML = `
     <h2>Clone this repository?</h2>
     <p>No matching local clone was found. Cloning never starts without confirmation.</p>
     <dl>
-      <dt>Remote</dt><dd>${escapeHtml(intent.remote)}</dd>
+      <dt>Repository</dt><dd>${escapeHtml(repositoryLabel(intent))}</dd>
+      <dt>Connection endpoint</dt><dd>${escapeHtml(remote)}</dd>
       <dt>Suggested remote name</dt><dd>${escapeHtml(intent.remoteName)}</dd>
     </dl>
     <label>
@@ -161,7 +253,7 @@ function renderCloneFlow(intent: RepoIntent): void {
       setStatus("Cloning repository…", "neutral");
       try {
         const destination = await invoke<string>("clone_repository", {
-          remote: intent.remote,
+          remote,
           remoteName,
           root: cloneRoot,
           folderName,
@@ -174,7 +266,10 @@ function renderCloneFlow(intent: RepoIntent): void {
     });
 }
 
-async function handleRepoUri(uri: string): Promise<void> {
+async function handleRepoUri(
+  uri: string,
+  fallbackApproved = false,
+): Promise<void> {
   let intent: RepoIntent;
   try {
     intent = parseRepoUri(uri);
@@ -183,12 +278,51 @@ async function handleRepoUri(uri: string): Promise<void> {
     return;
   }
 
+  const hintPolicy = clientHintInput.value as ClientHintPolicy;
+  const requestedClient = hintPolicy === "honor" ? intent.client : undefined;
+  const client = resolveClientPreference(
+    requestedClient,
+    ["smartgit"],
+    "smartgit",
+  );
+  if (!client.selected) {
+    setStatus("No supported repository client is available.", "error");
+    return;
+  }
+  if (
+    requestedClient &&
+    client.selected !== requestedClient &&
+    !fallbackApproved
+  ) {
+    const policy = unavailableClientInput.value as UnavailableClientPolicy;
+    if (policy === "cancel") {
+      setStatus(
+        `The requested client "${requestedClient}" is unavailable.`,
+        "error",
+      );
+      return;
+    }
+    if (policy === "ask") {
+      renderClientFallback(uri, requestedClient, client.selected);
+      return;
+    }
+  }
+
+  const remote = endpointForIntent(intent);
+  if (!remote) {
+    setStatus(
+      `No installed VCS adapter can resolve ${repositoryLabel(intent)}${intent.vcs ? ` as ${intent.vcs}` : ""}.`,
+      "error",
+    );
+    return;
+  }
+
   saveSettings();
-  setStatus(`Looking for ${intent.remote}…`, "neutral");
+  setStatus(`Looking for ${repositoryLabel(intent)}…`, "neutral");
   let repositories: IndexedRepository[];
   try {
     repositories = await invoke("resolve_remote", {
-      remote: intent.remote,
+      remote,
       roots: configuredRoots(),
     });
   } catch (error) {
@@ -201,7 +335,7 @@ async function handleRepoUri(uri: string): Promise<void> {
   } else if (repositories.length > 1) {
     renderMultipleMatches(intent, repositories);
   } else {
-    renderCloneFlow(intent);
+    renderCloneFlow(intent, remote);
   }
 }
 

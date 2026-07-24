@@ -1,5 +1,9 @@
 export interface ProviderContext {
   provider: "github" | "bitbucket";
+  locator: {
+    host: string;
+    path: string;
+  };
   remote: string;
   remoteName: string;
   owner: string;
@@ -60,6 +64,10 @@ export function providerContextForUrl(url: URL): ProviderContext | null {
     if (githubReservedOwners.has(owner.toLowerCase())) return null;
     return {
       provider: "github",
+      locator: {
+        host: "github.com",
+        path: `${owner}/${repository}.git`,
+      },
       remote: `https://github.com/${owner}/${repository}.git`,
       remoteName: "github",
       owner,
@@ -69,6 +77,10 @@ export function providerContextForUrl(url: URL): ProviderContext | null {
   if (url.hostname === "bitbucket.org") {
     return {
       provider: "bitbucket",
+      locator: {
+        host: "bitbucket.org",
+        path: `${owner}/${repository}.git`,
+      },
       remote: `https://bitbucket.org/${owner}/${repository}.git`,
       remoteName: "bitbucket",
       owner,

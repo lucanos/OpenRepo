@@ -8,6 +8,65 @@ export interface ApplicationIntegration {
   launchArguments(repositoryPath: string): string[];
 }
 
+export interface ClientDescriptor {
+  id: string;
+  name: string;
+  fallbacks: readonly string[];
+}
+
+export interface ClientResolution {
+  requested?: string;
+  selected?: string;
+  usedFallback: boolean;
+}
+
+export const clientRegistry: readonly ClientDescriptor[] = [
+  { id: "smartgit", name: "SmartGit", fallbacks: [] },
+  { id: "github-desktop", name: "GitHub Desktop", fallbacks: [] },
+  { id: "gitkraken", name: "GitKraken", fallbacks: [] },
+  { id: "tower", name: "Tower", fallbacks: [] },
+  { id: "vscode", name: "Visual Studio Code", fallbacks: [] },
+  { id: "copilot", name: "GitHub Copilot", fallbacks: [] },
+  {
+    id: "vscode-copilot",
+    name: "GitHub Copilot in Visual Studio Code",
+    fallbacks: ["copilot", "vscode"],
+  },
+];
+
+export function resolveClientPreference(
+  requested: string | undefined,
+  available: readonly string[],
+  defaultClient: string | undefined,
+): ClientResolution {
+  const availableSet = new Set(available);
+  if (requested && availableSet.has(requested)) {
+    return { requested, selected: requested, usedFallback: false };
+  }
+
+  if (requested) {
+    const descriptor = clientRegistry.find((client) => client.id === requested);
+    const fallback = descriptor?.fallbacks.find((client) =>
+      availableSet.has(client),
+    );
+    if (fallback) {
+      return { requested, selected: fallback, usedFallback: true };
+    }
+  }
+
+  if (defaultClient && availableSet.has(defaultClient)) {
+    return {
+      ...(requested ? { requested } : {}),
+      selected: defaultClient,
+      usedFallback: Boolean(requested),
+    };
+  }
+  return {
+    ...(requested ? { requested } : {}),
+    usedFallback: false,
+  };
+}
+
 export const smartGitIntegration: ApplicationIntegration = {
   id: "smartgit",
   name: "SmartGit",

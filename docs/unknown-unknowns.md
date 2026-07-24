@@ -19,3 +19,13 @@
    not check out or mutate a working copy.
 7. Multiple clones of one remote require a chooser and remembered preference;
    silently choosing the first match is unsafe.
+8. A transport-neutral host/path cannot generically reveal an SSH username,
+   port, or path mapping. OpenRepo constructs SSH endpoints only for trusted
+   provider adapters and otherwise offers HTTPS or requires an explicit
+   endpoint.
+9. Hyphenated client names do not encode a safe fallback hierarchy:
+   `github-desktop` must not degrade to `github`. Fallbacks therefore require
+   explicit registry metadata.
+10. VCS-neutral parsing is distinct from VCS support. OpenRepo can accept an
+    `hg`, `svn`, or future locator while clearly reporting that no acquisition
+    adapter is installed, rather than accidentally invoking Git.

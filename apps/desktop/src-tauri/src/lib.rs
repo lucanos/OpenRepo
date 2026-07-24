@@ -64,10 +64,12 @@ fn normalized_remote(remote: &str) -> Result<(String, String), String> {
         let decoded_path = percent_decode_str(parsed.path())
             .decode_utf8()
             .map_err(|_| "Remote path is not valid UTF-8.")?;
-        (
-            parsed.host_str().unwrap_or_default().to_lowercase(),
-            decoded_path.trim_matches('/').to_string(),
-        )
+        let host = parsed.host_str().unwrap_or_default().to_lowercase();
+        let authority = parsed
+            .port()
+            .map(|port| format!("{host}:{port}"))
+            .unwrap_or(host);
+        (authority, decoded_path.trim_matches('/').to_string())
     };
 
     let path = if path.to_lowercase().ends_with(".git") {

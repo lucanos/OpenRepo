@@ -1,30 +1,49 @@
-#openrepo-button {
-  align-items: center;
-  background: #1d2433;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 8px;
+#openrepo-control {
+  align-items: stretch;
   bottom: 20px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
-  color: #fff;
-  cursor: pointer;
   display: inline-flex;
   font:
     600 14px/1 system-ui,
     sans-serif;
-  gap: 8px;
-  padding: 11px 14px;
   position: fixed;
   right: 20px;
-  text-decoration: none;
   z-index: 2147483647;
 }
 
-#openrepo-button:hover {
+#openrepo-button {
+  align-items: center;
+  background: #1d2433;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 8px 0 0 8px;
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  padding: 11px 14px;
+  text-decoration: none;
+}
+
+#openrepo-client {
+  appearance: auto;
   background: #2a3448;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  max-width: 42px;
+  padding: 0 7px;
+}
+
+#openrepo-button:hover,
+#openrepo-client:hover {
+  background: #35435c;
   color: #fff;
 }
 
-#openrepo-button:focus-visible {
+#openrepo-button:focus-visible,
+#openrepo-client:focus-visible {
   outline: 3px solid #79b8ff;
   outline-offset: 2px;
 }
