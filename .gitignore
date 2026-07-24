@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-types/
+target/
+*.log
+.DS_Store
+.idea/
+.vscode/
+apps/desktop/src-tauri/gen/
+apps/extension/.vite/

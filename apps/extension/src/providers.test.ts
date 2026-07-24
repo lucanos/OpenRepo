@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { providerContextForUrl } from "./providers.js";
+
+describe("provider adapters", () => {
+  it("extracts a GitHub repository from nested repository pages", () => {
+    expect(
+      providerContextForUrl(
+        new URL("https://github.com/acme/widget/blob/main/README.md"),
+      ),
+    ).toEqual({
+      provider: "github",
+      remote: "https://github.com/acme/widget.git",
+      remoteName: "github",
+      owner: "acme",
+      repository: "widget",
+    });
+  });
+
+  it("extracts a Bitbucket repository", () => {
+    expect(
+      providerContextForUrl(
+        new URL("https://bitbucket.org/acme/widget/src/main/"),
+      ),
+    ).toMatchObject({
+      provider: "bitbucket",
+      remote: "https://bitbucket.org/acme/widget.git",
+      remoteName: "bitbucket",
+    });
+  });
+
+  it("ignores unsupported hosts and non-repository pages", () => {
+    expect(
+      providerContextForUrl(new URL("https://example.com/acme/widget")),
+    ).toBeNull();
+    expect(
+      providerContextForUrl(new URL("https://github.com/settings/profile")),
+    ).toBeNull();
+  });
+});

@@ -1,0 +1,30 @@
+#openrepo-button {
+  align-items: center;
+  background: #1d2433;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 8px;
+  bottom: 20px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  font:
+    600 14px/1 system-ui,
+    sans-serif;
+  gap: 8px;
+  padding: 11px 14px;
+  position: fixed;
+  right: 20px;
+  text-decoration: none;
+  z-index: 2147483647;
+}
+
+#openrepo-button:hover {
+  background: #2a3448;
+  color: #fff;
+}
+
+#openrepo-button:focus-visible {
+  outline: 3px solid #79b8ff;
+  outline-offset: 2px;
+}

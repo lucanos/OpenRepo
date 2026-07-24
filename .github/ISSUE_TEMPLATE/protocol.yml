@@ -1,0 +1,24 @@
+name: Protocol proposal
+description: "Propose an implementation-neutral change to the repo: URI scheme"
+title: "[Protocol]: "
+labels: ["protocol"]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Interoperable use case
+      description: Explain the behavior without assuming OpenRepo or a particular desktop client.
+    validations:
+      required: true
+  - type: textarea
+    id: syntax
+    attributes:
+      label: Proposed syntax and semantics
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security and compatibility considerations
+    validations:
+      required: true

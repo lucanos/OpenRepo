@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "OpenRepo",
+  "version": "0.1.0",
+  "identifier": "org.openrepo.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "OpenRepo",
+        "width": 820,
+        "height": 720,
+        "minWidth": 620,
+        "minHeight": 520,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "shortDescription": "Open repository links in your preferred desktop application",
+    "longDescription": "Reference desktop handler for the vendor-neutral repo: URI scheme.",
+    "category": "DeveloperTool"
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["repo"]
+      }
+    }
+  }
+}

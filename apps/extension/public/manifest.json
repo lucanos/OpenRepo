@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "OpenRepo",
+  "description": "Open GitHub and Bitbucket repositories in your preferred desktop Git application.",
+  "version": "0.1.0",
+  "permissions": [],
+  "host_permissions": ["https://github.com/*", "https://bitbucket.org/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*/*", "https://bitbucket.org/*/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "OpenRepo"
+  }
+}
