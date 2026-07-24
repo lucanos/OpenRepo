@@ -3,9 +3,5 @@
   "identifier": "default",
   "description": "Permissions for the OpenRepo main window",
   "windows": ["main"],
-  "permissions": [
-    "core:default",
-    "deep-link:allow-get-current",
-    "deep-link:allow-on-open-url"
-  ]
+  "permissions": ["core:default", "core:event:default", "deep-link:default"]
 }

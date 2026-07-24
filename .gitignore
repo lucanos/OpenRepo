@@ -9,3 +9,4 @@ target/
 .vscode/
 apps/desktop/src-tauri/gen/
 apps/extension/.vite/
+artifacts/

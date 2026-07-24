@@ -8,6 +8,7 @@ use std::{
     process::Command,
 };
 use tauri::Manager;
+#[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
 use tauri_plugin_deep_link::DeepLinkExt;
 use url::Url;
 
@@ -128,7 +129,10 @@ fn scan_root(root: &Path, repositories: &mut Vec<IndexedRepository>) -> Result<(
         .canonicalize()
         .map_err(|_| format!("Repository root does not exist: {}", root.display()))?;
     if !canonical_root.is_dir() {
-        return Err(format!("Repository root is not a folder: {}", root.display()));
+        return Err(format!(
+            "Repository root is not a folder: {}",
+            root.display()
+        ));
     }
 
     let mut stack = vec![(canonical_root, 0usize)];
@@ -140,13 +144,11 @@ fn scan_root(root: &Path, repositories: &mut Vec<IndexedRepository>) -> Result<(
         }
         entries_seen += 1;
 
-        if directory.join(".git").exists() {
-            if found.insert(directory.clone()) {
-                repositories.push(IndexedRepository {
-                    path: directory.to_string_lossy().into_owned(),
-                    remotes: repository_remotes(&directory),
-                });
-            }
+        if directory.join(".git").exists() && found.insert(directory.clone()) {
+            repositories.push(IndexedRepository {
+                path: directory.to_string_lossy().into_owned(),
+                remotes: repository_remotes(&directory),
+            });
         }
         if depth >= MAX_SCAN_DEPTH {
             continue;
@@ -214,7 +216,9 @@ fn smartgit_executable(override_path: Option<String>) -> Result<PathBuf, String>
         .iter()
         .map(PathBuf::from)
         .find(|candidate| candidate.is_file())
-        .ok_or_else(|| "SmartGit was not found. Set its executable path in OpenRepo settings.".into())
+        .ok_or_else(|| {
+            "SmartGit was not found. Set its executable path in OpenRepo settings.".into()
+        })
 }
 
 fn launch_smartgit(repository: &Path, override_path: Option<String>) -> Result<(), String> {
@@ -233,10 +237,7 @@ fn launch_smartgit(repository: &Path, override_path: Option<String>) -> Result<(
 }
 
 #[tauri::command]
-fn open_in_smartgit(
-    repository_path: String,
-    smartgit_path: Option<String>,
-) -> Result<(), String> {
+fn open_in_smartgit(repository_path: String, smartgit_path: Option<String>) -> Result<(), String> {
     launch_smartgit(Path::new(&repository_path), smartgit_path)
 }
 
@@ -298,11 +299,11 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
-        .setup(|app| {
+        .setup(|_app| {
             #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
-            app.deep_link()
+            _app.deep_link()
                 .register_all()
-                .map_err(|error| Box::<dyn std::error::Error>::from(error))?;
+                .map_err(Box::<dyn std::error::Error>::from)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
