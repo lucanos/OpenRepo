@@ -6,6 +6,7 @@ import {
 import { resolveClientPreference } from "@openrepo/integrations";
 import { parseRepoUri, type RepoIntent } from "@openrepo/protocol";
 import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import "./styles.css";
 
@@ -17,56 +18,101 @@ interface IndexedRepository {
 type ClientHintPolicy = "honor" | "ignore";
 type UnavailableClientPolicy = "fallback" | "ask" | "cancel";
 type TransportPreference = "ssh-https" | "https-ssh";
+type StatusTone = "neutral" | "success" | "error";
 
 const root = document.querySelector<HTMLElement>("#app");
 if (!root) throw new Error("Application root is missing.");
 
 root.innerHTML = `
-  <header>
-    <span class="mark">OR</span>
-    <div>
-      <h1>OpenRepo</h1>
-      <p>Repository links, routed your way.</p>
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" role="img">
+          <path d="M8.5 15.5 15.5 8.5M7 18a4 4 0 0 1-2.8-6.8l3-3A4 4 0 0 1 12.8 8M17 6a4 4 0 0 1 2.8 6.8l-3 3A4 4 0 0 1 11.2 16" />
+        </svg>
+      </span>
+      <div>
+        <h1>OpenRepo</h1>
+        <p>Open repository links in the tools you choose.</p>
+      </div>
     </div>
+    <div class="client-badge"><span></span> SmartGit</div>
   </header>
-  <section class="card settings">
-    <h2>Local repository roots</h2>
-    <p>Enter one folder per line. OpenRepo scans only these folders.</p>
-    <textarea id="roots" rows="3" placeholder="C:\\Repos&#10;D:\\Projects"></textarea>
-    <label>
-      Preferred Git transport
-      <select id="transport-preference">
-        <option value="ssh-https">SSH, then HTTPS</option>
-        <option value="https-ssh">HTTPS, then SSH</option>
-      </select>
-    </label>
-    <label>
-      Client hints in links
-      <select id="client-hint-policy">
-        <option value="honor">Honor preferred client</option>
-        <option value="ignore">Ignore and use my default</option>
-      </select>
-    </label>
-    <label>
-      If the preferred client is unavailable
-      <select id="unavailable-client-policy">
-        <option value="fallback">Use fallback or default</option>
-        <option value="ask">Ask before falling back</option>
-        <option value="cancel">Cancel the request</option>
-      </select>
-    </label>
-    <label>
-      SmartGit executable override
-      <input id="smartgit-path" placeholder="Leave blank to auto-detect" />
-    </label>
-    <button id="save-settings" class="secondary">Save settings</button>
-    <p id="settings-status" class="inline-status" role="status" aria-live="polite"></p>
+
+  <section id="request" class="request-card" aria-live="polite">
+    <div class="empty-state">
+      <span class="empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M4 7.5h6l2 2h8v8.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5Z" />
+          <path d="M8 14h8M12 10v8" />
+        </svg>
+      </span>
+      <p class="eyebrow">Ready</p>
+      <h2>Open a repository link</h2>
+      <p>Choose <strong>Open in OpenRepo</strong> on a repository page, or open any supported <code>repo:</code> link.</p>
+    </div>
   </section>
-  <section id="request" class="card">
-    <h2>Ready for a repository link</h2>
-    <p>Open a <code>repo:</code> link or use the browser extension.</p>
-  </section>
-  <footer>Reference handler for the vendor-neutral <code>repo:</code> scheme.</footer>
+
+  <details class="settings-card">
+    <summary>
+      <span class="summary-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z" />
+        </svg>
+      </span>
+      <span><strong>Preferences</strong><small>Repository discovery, connections and client behavior</small></span>
+      <span class="chevron" aria-hidden="true">⌄</span>
+    </summary>
+    <div class="settings-content">
+      <div class="section-heading">
+        <h3>Repository discovery</h3>
+        <p>OpenRepo searches these folders for matching local clones.</p>
+      </div>
+      <label for="roots">Folders to scan</label>
+      <textarea id="roots" rows="3" placeholder="C:\\Repos&#10;E:\\Projects"></textarea>
+      <button id="add-root" class="text-button" type="button">+ Add a folder</button>
+
+      <div class="settings-grid">
+        <label>
+          Preferred Git transport
+          <select id="transport-preference">
+            <option value="ssh-https">SSH, then HTTPS</option>
+            <option value="https-ssh">HTTPS, then SSH</option>
+          </select>
+        </label>
+        <label>
+          Client hints in links
+          <select id="client-hint-policy">
+            <option value="honor">Honor preferred client</option>
+            <option value="ignore">Use my default client</option>
+          </select>
+        </label>
+        <label>
+          If a preferred client is unavailable
+          <select id="unavailable-client-policy">
+            <option value="fallback">Use fallback or default</option>
+            <option value="ask">Ask before falling back</option>
+            <option value="cancel">Cancel the request</option>
+          </select>
+        </label>
+        <label>
+          SmartGit location
+          <input id="smartgit-path" placeholder="Detected automatically" />
+        </label>
+      </div>
+
+      <div class="settings-actions">
+        <button id="save-settings" class="secondary" type="button">Save preferences</button>
+        <p id="settings-status" class="inline-status" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </details>
+
+  <footer>
+    Reference handler for the vendor-neutral <code>repo:</code> URI scheme
+    <span aria-hidden="true">·</span> Open source
+  </footer>
 `;
 
 const rootsInput = document.querySelector<HTMLTextAreaElement>("#roots")!;
@@ -118,9 +164,48 @@ function saveSettings(): void {
   );
 }
 
+function recordDiagnostic(message: string, tone: StatusTone): void {
+  localStorage.setItem(
+    "openrepo.last-diagnostic",
+    JSON.stringify({ time: new Date().toISOString(), tone, message }),
+  );
+}
+
+async function chooseDirectory(
+  title: string,
+  defaultPath?: string,
+): Promise<string | null> {
+  const selected = await openDialog({
+    directory: true,
+    multiple: false,
+    title,
+    ...(defaultPath ? { defaultPath } : {}),
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+document.querySelector("#add-root")?.addEventListener("click", async () => {
+  try {
+    const selected = await chooseDirectory(
+      "Choose a folder containing repositories",
+      configuredRoots()[0],
+    );
+    if (!selected) return;
+    const roots = configuredRoots();
+    if (!roots.includes(selected)) roots.push(selected);
+    rootsInput.value = roots.join("\n");
+    saveSettings();
+    settingsStatus.textContent = "Folder added.";
+    settingsStatus.className = "inline-status success";
+  } catch (error) {
+    settingsStatus.textContent = String(error);
+    settingsStatus.className = "inline-status error";
+  }
+});
+
 document.querySelector("#save-settings")?.addEventListener("click", () => {
   saveSettings();
-  settingsStatus.textContent = "Settings saved.";
+  settingsStatus.textContent = "Preferences saved.";
   settingsStatus.className = "inline-status success";
 });
 
@@ -130,15 +215,23 @@ function escapeHtml(value: string): string {
   return element.innerHTML;
 }
 
-function setStatus(
-  message: string,
-  tone: "neutral" | "success" | "error",
-): void {
-  localStorage.setItem(
-    "openrepo.last-diagnostic",
-    JSON.stringify({ time: new Date().toISOString(), tone, message }),
-  );
-  requestPanel.innerHTML = `<h2>Status</h2><p class="${tone}">${escapeHtml(message)}</p>`;
+function setStatus(message: string, tone: StatusTone): void {
+  recordDiagnostic(message, tone);
+  const icon =
+    tone === "success"
+      ? `<path d="m7 12 3.2 3.2L17.5 8" />`
+      : tone === "error"
+        ? `<path d="M12 8v5M12 16.5v.5" />`
+        : `<circle cx="12" cy="12" r="3" />`;
+  requestPanel.innerHTML = `
+    <div class="status-state ${tone}">
+      <span class="status-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${icon}</svg></span>
+      <div>
+        <p class="eyebrow">${tone === "error" ? "Needs attention" : tone === "success" ? "Complete" : "Working"}</p>
+        <h2>${escapeHtml(message)}</h2>
+      </div>
+    </div>
+  `;
 }
 
 function repositoryLabel(intent: RepoIntent): string {
@@ -157,6 +250,12 @@ function endpointForIntent(intent: RepoIntent): string | undefined {
     ...(intent.vcs ? { vcs: intent.vcs } : {}),
     preferredTransports: preferredTransports(),
   })[0]?.endpoint;
+}
+
+function cloneRootDefault(): string {
+  return (
+    localStorage.getItem("openrepo.clone-root") ?? configuredRoots()[0] ?? ""
+  );
 }
 
 async function openRepository(path: string): Promise<void> {
@@ -178,9 +277,12 @@ function renderClientFallback(
   selected: string,
 ): void {
   requestPanel.innerHTML = `
-    <h2>Preferred client unavailable</h2>
-    <p><strong>${escapeHtml(requested)}</strong> is not installed or supported by this OpenRepo build.</p>
-    <button id="confirm-client-fallback">Continue with ${escapeHtml(selected)}</button>
+    <div class="request-heading">
+      <p class="eyebrow warning">Client unavailable</p>
+      <h2>Open with ${escapeHtml(selected)} instead?</h2>
+      <p><strong>${escapeHtml(requested)}</strong> is not installed or supported by this build.</p>
+    </div>
+    <button id="confirm-client-fallback" class="primary" type="button">Continue with ${escapeHtml(selected)}</button>
   `;
   requestPanel
     .querySelector("#confirm-client-fallback")
@@ -192,13 +294,20 @@ function renderMultipleMatches(
   repositories: IndexedRepository[],
 ): void {
   requestPanel.innerHTML = `
-    <h2>Choose a local clone</h2>
-    <p>More than one working copy matches <strong>${escapeHtml(repositoryLabel(intent))}</strong>.</p>
+    <div class="request-heading">
+      <p class="eyebrow">Multiple local clones</p>
+      <h2>Which working copy should OpenRepo use?</h2>
+      <p>${escapeHtml(repositoryLabel(intent))}</p>
+    </div>
     <div class="choices">
       ${repositories
         .map(
-          (repository, index) =>
-            `<button class="repository-choice" data-index="${index}">${escapeHtml(repository.path)}</button>`,
+          (repository, index) => `
+            <button class="repository-choice" data-index="${index}" type="button">
+              <span class="folder-glyph" aria-hidden="true"></span>
+              <span>${escapeHtml(repository.path)}</span>
+              <span aria-hidden="true">→</span>
+            </button>`,
         )
         .join("")}
     </div>
@@ -215,30 +324,99 @@ function renderMultipleMatches(
 
 function renderCloneFlow(intent: RepoIntent, remote: string): void {
   const name = suggestedRepositoryName(intent.locator ?? remote);
-  const firstRoot = configuredRoots()[0] ?? "";
+  const firstRoot = cloneRootDefault();
   requestPanel.innerHTML = `
-    <h2>Clone this repository?</h2>
-    <p>No matching local clone was found. Cloning never starts without confirmation.</p>
-    <dl>
-      <dt>Repository</dt><dd>${escapeHtml(repositoryLabel(intent))}</dd>
-      <dt>Connection endpoint</dt><dd>${escapeHtml(remote)}</dd>
-      <dt>Suggested remote name</dt><dd>${escapeHtml(intent.remoteName)}</dd>
-    </dl>
-    <label>
-      Destination root
-      <input id="clone-root" value="${escapeHtml(firstRoot)}" placeholder="C:\\Repos" />
-    </label>
-    <label>
-      Folder name
-      <input id="clone-folder" value="${escapeHtml(name)}" />
-    </label>
-    <label>
-      Git remote name
-      <input id="clone-remote-name" value="${escapeHtml(intent.remoteName)}" />
-    </label>
-    <button id="confirm-clone">Clone and open in SmartGit</button>
+    <div class="request-heading">
+      <p class="eyebrow">Not found locally</p>
+      <h2>Clone and open this repository</h2>
+      <p>OpenRepo will create a local working copy, then open it in SmartGit.</p>
+    </div>
+
+    <div class="repository-summary">
+      <span class="repo-glyph" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="7" cy="5" r="2" /><circle cx="7" cy="19" r="2" /><circle cx="17" cy="12" r="2" /><path d="M7 7v10M9 7c5 0 3 5 6 5" /></svg>
+      </span>
+      <div>
+        <strong>${escapeHtml(name)}</strong>
+        <code>${escapeHtml(remote)}</code>
+      </div>
+      <span class="vcs-badge">Git</span>
+    </div>
+
+    <div class="clone-form">
+      <label>
+        <span>Save inside</span>
+        <span class="input-with-button">
+          <input id="clone-root" value="${escapeHtml(firstRoot)}" placeholder="Choose a destination folder" />
+          <button id="browse-clone-root" class="browse-button" type="button">Browse…</button>
+        </span>
+        <small>The folder will be created if it does not exist.</small>
+      </label>
+      <div class="field-row">
+        <label>
+          <span>Repository folder</span>
+          <input id="clone-folder" value="${escapeHtml(name)}" />
+        </label>
+        <label>
+          <span>Git remote name</span>
+          <input id="clone-remote-name" value="${escapeHtml(intent.remoteName)}" />
+        </label>
+      </div>
+      <div class="destination-preview">
+        <span>Destination</span>
+        <code id="destination-preview"></code>
+      </div>
+    </div>
+
+    <button id="confirm-clone" class="primary wide" type="button">
+      <span>Clone and open in SmartGit</span><span aria-hidden="true">→</span>
+    </button>
     <p id="clone-status" class="inline-status" role="status" aria-live="assertive"></p>
   `;
+
+  const cloneRoot =
+    requestPanel.querySelector<HTMLInputElement>("#clone-root")!;
+  const folderName =
+    requestPanel.querySelector<HTMLInputElement>("#clone-folder")!;
+  const remoteName =
+    requestPanel.querySelector<HTMLInputElement>("#clone-remote-name")!;
+  const preview = requestPanel.querySelector<HTMLElement>(
+    "#destination-preview",
+  )!;
+
+  const updatePreview = (): void => {
+    const parent = cloneRoot.value.trim().replace(/[\\/]+$/u, "");
+    const folder = folderName.value.trim();
+    preview.textContent =
+      parent && folder ? `${parent}\\${folder}` : "Choose a destination";
+  };
+  cloneRoot.addEventListener("input", () => {
+    updatePreview();
+    const value = cloneRoot.value.trim();
+    if (value) localStorage.setItem("openrepo.clone-root", value);
+  });
+  folderName.addEventListener("input", updatePreview);
+  updatePreview();
+
+  requestPanel
+    .querySelector("#browse-clone-root")
+    ?.addEventListener("click", async () => {
+      try {
+        const selected = await chooseDirectory(
+          "Choose where to save repositories",
+          cloneRoot.value.trim() || undefined,
+        );
+        if (!selected) return;
+        cloneRoot.value = selected;
+        localStorage.setItem("openrepo.clone-root", selected);
+        updatePreview();
+      } catch (error) {
+        const status =
+          requestPanel.querySelector<HTMLParagraphElement>("#clone-status")!;
+        status.textContent = String(error);
+        status.className = "inline-status error";
+      }
+    });
 
   requestPanel
     .querySelector("#confirm-clone")
@@ -247,64 +425,39 @@ function renderCloneFlow(intent: RepoIntent, remote: string): void {
         requestPanel.querySelector<HTMLButtonElement>("#confirm-clone")!;
       const cloneStatus =
         requestPanel.querySelector<HTMLParagraphElement>("#clone-status")!;
-      const cloneRoot = requestPanel
-        .querySelector<HTMLInputElement>("#clone-root")!
-        .value.trim();
-      const folderName = requestPanel
-        .querySelector<HTMLInputElement>("#clone-folder")!
-        .value.trim();
-      const remoteName = requestPanel
-        .querySelector<HTMLInputElement>("#clone-remote-name")!
-        .value.trim();
-      if (!cloneRoot || !folderName || !remoteName) {
+      const destinationRoot = cloneRoot.value.trim();
+      const repositoryFolder = folderName.value.trim();
+      const gitRemoteName = remoteName.value.trim();
+      if (!destinationRoot || !repositoryFolder || !gitRemoteName) {
         cloneStatus.textContent =
-          "Destination root, folder, and remote name are required.";
+          "Choose a destination and provide the folder and remote names.";
         cloneStatus.className = "inline-status error";
-        localStorage.setItem(
-          "openrepo.last-diagnostic",
-          JSON.stringify({
-            time: new Date().toISOString(),
-            tone: "error",
-            message: cloneStatus.textContent,
-          }),
-        );
+        recordDiagnostic(cloneStatus.textContent, "error");
         return;
       }
+
+      localStorage.setItem("openrepo.clone-root", destinationRoot);
       button.disabled = true;
-      button.textContent = "Cloning…";
+      button.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>Cloning repository…</span>`;
       cloneStatus.textContent =
-        "Cloning the repository. Authentication may open in another window.";
+        "This can take a moment. Authentication may open in another window.";
       cloneStatus.className = "inline-status neutral";
-      localStorage.setItem(
-        "openrepo.last-diagnostic",
-        JSON.stringify({
-          time: new Date().toISOString(),
-          tone: "neutral",
-          message: cloneStatus.textContent,
-        }),
-      );
+      recordDiagnostic(cloneStatus.textContent, "neutral");
       try {
         const destination = await invoke<string>("clone_repository", {
           remote,
-          remoteName,
-          root: cloneRoot,
-          folderName,
+          remoteName: gitRemoteName,
+          root: destinationRoot,
+          folderName: repositoryFolder,
           smartgitPath: smartGitInput.value.trim() || null,
         });
         setStatus(`Cloned and opened ${destination}.`, "success");
       } catch (error) {
         button.disabled = false;
-        button.textContent = "Try clone again";
+        button.innerHTML = `<span>Try again</span><span aria-hidden="true">→</span>`;
         cloneStatus.textContent = String(error);
         cloneStatus.className = "inline-status error";
-        localStorage.setItem(
-          "openrepo.last-diagnostic",
-          JSON.stringify({
-            time: new Date().toISOString(),
-            tone: "error",
-            message: cloneStatus.textContent,
-          }),
-        );
+        recordDiagnostic(cloneStatus.textContent, "error");
       }
     });
 }
@@ -382,16 +535,35 @@ async function handleRepoUri(
   }
 }
 
-void getCurrent().then((urls) => {
-  const uri = urls?.find((candidate) =>
-    candidate.toLowerCase().startsWith("repo:"),
-  );
-  if (uri) void handleRepoUri(uri);
-});
+const isLocalPreview = ["127.0.0.1", "localhost"].includes(
+  window.location.hostname,
+);
+const preview = isLocalPreview
+  ? new URLSearchParams(window.location.search).get("preview")
+  : null;
 
-void onOpenUrl((urls) => {
-  const uri = urls.find((candidate) =>
-    candidate.toLowerCase().startsWith("repo:"),
+if (preview === "clone") {
+  if (!localStorage.getItem("openrepo.clone-root")) {
+    localStorage.setItem("openrepo.clone-root", "F:\\Repos");
+  }
+  const exampleUri =
+    "repo:open?remote=https%3A%2F%2Fgithub.com%2Flucanos%2FOpenRepo.git&remote-name=origin";
+  renderCloneFlow(
+    parseRepoUri(exampleUri),
+    "https://github.com/lucanos/OpenRepo.git",
   );
-  if (uri) void handleRepoUri(uri);
-});
+} else {
+  void getCurrent().then((urls) => {
+    const uri = urls?.find((candidate) =>
+      candidate.toLowerCase().startsWith("repo:"),
+    );
+    if (uri) void handleRepoUri(uri);
+  });
+
+  void onOpenUrl((urls) => {
+    const uri = urls.find((candidate) =>
+      candidate.toLowerCase().startsWith("repo:"),
+    );
+    if (uri) void handleRepoUri(uri);
+  });
+}

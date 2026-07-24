@@ -1,6 +1,6 @@
 {
   "name": "@openrepo/desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,7 +14,8 @@
     "@openrepo/integrations": "0.1.0",
     "@openrepo/protocol": "0.1.0",
     "@tauri-apps/api": "^2.7.0",
-    "@tauri-apps/plugin-deep-link": "^2.4.0"
+    "@tauri-apps/plugin-deep-link": "^2.4.0",
+    "@tauri-apps/plugin-dialog": "^2.4.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.7.0",

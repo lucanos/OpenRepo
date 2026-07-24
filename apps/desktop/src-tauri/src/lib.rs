@@ -87,7 +87,7 @@ fn normalized_remote(remote: &str) -> Result<(String, String), String> {
 fn git_output(repository: &Path, arguments: &[&str]) -> Option<String> {
     let output = Command::new("git")
         .arg("-C")
-        .arg(repository)
+        .arg(command_path(repository))
         .args(arguments)
         .output()
         .ok()?;
@@ -146,7 +146,7 @@ fn scan_root(root: &Path, repositories: &mut Vec<IndexedRepository>) -> Result<(
 
         if directory.join(".git").exists() && found.insert(directory.clone()) {
             repositories.push(IndexedRepository {
-                path: directory.to_string_lossy().into_owned(),
+                path: command_path(&directory).to_string_lossy().into_owned(),
                 remotes: repository_remotes(&directory),
             });
         }
@@ -230,10 +230,49 @@ fn launch_smartgit(repository: &Path, override_path: Option<String>) -> Result<(
     }
     let executable = smartgit_executable(override_path)?;
     Command::new(executable)
-        .arg(&canonical)
+        .arg(command_path(&canonical))
         .spawn()
         .map_err(|error| format!("Could not start SmartGit: {error}"))?;
     Ok(())
+}
+
+fn prepare_clone_root(root: &str) -> Result<PathBuf, String> {
+    let root = root.trim();
+    if root.is_empty() {
+        return Err("Choose a destination folder.".into());
+    }
+
+    let path = Path::new(root);
+    if !path.is_absolute() {
+        return Err("The destination folder must use an absolute path.".into());
+    }
+    if path.exists() && !path.is_dir() {
+        return Err("The destination root is not a folder.".into());
+    }
+    if !path.exists() {
+        fs::create_dir_all(path)
+            .map_err(|error| format!("Could not create the destination folder: {error}"))?;
+    }
+
+    path.canonicalize()
+        .map_err(|error| format!("Could not access the destination folder: {error}"))
+}
+
+#[cfg(windows)]
+fn command_path(path: &Path) -> PathBuf {
+    let value = path.to_string_lossy();
+    if let Some(unprefixed) = value.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{unprefixed}"));
+    }
+    if let Some(unprefixed) = value.strip_prefix(r"\\?\") {
+        return PathBuf::from(unprefixed);
+    }
+    path.to_path_buf()
+}
+
+#[cfg(not(windows))]
+fn command_path(path: &Path) -> PathBuf {
+    path.to_path_buf()
 }
 
 #[tauri::command]
@@ -261,16 +300,12 @@ fn clone_repository(
         return Err("The folder name is invalid.".into());
     }
 
-    let canonical_root = Path::new(&root)
-        .canonicalize()
-        .map_err(|_| "The destination root does not exist.")?;
-    if !canonical_root.is_dir() {
-        return Err("The destination root is not a folder.".into());
-    }
+    let canonical_root = prepare_clone_root(&root)?;
     let destination = canonical_root.join(folder_name);
     if destination.exists() {
         return Err("The destination already exists.".into());
     }
+    let git_destination = command_path(&destination);
 
     let output = Command::new("git")
         .arg("clone")
@@ -278,7 +313,7 @@ fn clone_repository(
         .arg(&remote_name)
         .arg("--")
         .arg(&remote)
-        .arg(&destination)
+        .arg(&git_destination)
         .output()
         .map_err(|error| format!("Could not start Git: {error}"))?;
     if !output.status.success() {
@@ -305,6 +340,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|_app| {
             #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
             _app.deep_link()
@@ -323,7 +359,11 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::normalized_remote;
+    use super::{normalized_remote, prepare_clone_root};
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
 
     #[test]
     fn normalizes_transport_variants_to_one_identity() {
@@ -341,5 +381,45 @@ mod tests {
     #[test]
     fn rejects_https_credentials() {
         assert!(normalized_remote("https://user:secret@example.com/acme/project.git").is_err());
+    }
+
+    #[test]
+    fn creates_a_missing_clone_root() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir()
+            .join(format!(
+                "openrepo-clone-root-{}-{unique}",
+                std::process::id()
+            ))
+            .join("nested");
+
+        let prepared = prepare_clone_root(root.to_str().unwrap()).unwrap();
+
+        assert!(prepared.is_dir());
+        fs::remove_dir_all(root.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn rejects_a_relative_clone_root() {
+        assert!(prepare_clone_root("relative/path").is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn removes_windows_extended_path_prefix_for_child_processes() {
+        use super::command_path;
+        use std::path::PathBuf;
+
+        assert_eq!(
+            command_path(PathBuf::from(r"\\?\F:\Repos\OpenRepo").as_path()),
+            PathBuf::from(r"F:\Repos\OpenRepo")
+        );
+        assert_eq!(
+            command_path(PathBuf::from(r"\\?\UNC\server\share\Repo").as_path()),
+            PathBuf::from(r"\\server\share\Repo")
+        );
     }
 }
