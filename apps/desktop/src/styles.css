@@ -114,6 +114,17 @@ button.secondary {
   color: #263248;
 }
 
+button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.inline-status {
+  min-height: 1.4em;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
 .choices {
   display: grid;
   gap: 9px;

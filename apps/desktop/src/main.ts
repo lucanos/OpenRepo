@@ -60,6 +60,7 @@ root.innerHTML = `
       <input id="smartgit-path" placeholder="Leave blank to auto-detect" />
     </label>
     <button id="save-settings" class="secondary">Save settings</button>
+    <p id="settings-status" class="inline-status" role="status" aria-live="polite"></p>
   </section>
   <section id="request" class="card">
     <h2>Ready for a repository link</h2>
@@ -81,6 +82,8 @@ const unavailableClientInput = document.querySelector<HTMLSelectElement>(
   "#unavailable-client-policy",
 )!;
 const requestPanel = document.querySelector<HTMLElement>("#request")!;
+const settingsStatus =
+  document.querySelector<HTMLParagraphElement>("#settings-status")!;
 
 rootsInput.value = localStorage.getItem("openrepo.roots") ?? "";
 smartGitInput.value = localStorage.getItem("openrepo.smartgit") ?? "";
@@ -117,7 +120,8 @@ function saveSettings(): void {
 
 document.querySelector("#save-settings")?.addEventListener("click", () => {
   saveSettings();
-  setStatus("Settings saved.", "success");
+  settingsStatus.textContent = "Settings saved.";
+  settingsStatus.className = "inline-status success";
 });
 
 function escapeHtml(value: string): string {
@@ -130,6 +134,10 @@ function setStatus(
   message: string,
   tone: "neutral" | "success" | "error",
 ): void {
+  localStorage.setItem(
+    "openrepo.last-diagnostic",
+    JSON.stringify({ time: new Date().toISOString(), tone, message }),
+  );
   requestPanel.innerHTML = `<h2>Status</h2><p class="${tone}">${escapeHtml(message)}</p>`;
 }
 
@@ -229,11 +237,16 @@ function renderCloneFlow(intent: RepoIntent, remote: string): void {
       <input id="clone-remote-name" value="${escapeHtml(intent.remoteName)}" />
     </label>
     <button id="confirm-clone">Clone and open in SmartGit</button>
+    <p id="clone-status" class="inline-status" role="status" aria-live="assertive"></p>
   `;
 
   requestPanel
     .querySelector("#confirm-clone")
     ?.addEventListener("click", async () => {
+      const button =
+        requestPanel.querySelector<HTMLButtonElement>("#confirm-clone")!;
+      const cloneStatus =
+        requestPanel.querySelector<HTMLParagraphElement>("#clone-status")!;
       const cloneRoot = requestPanel
         .querySelector<HTMLInputElement>("#clone-root")!
         .value.trim();
@@ -244,13 +257,32 @@ function renderCloneFlow(intent: RepoIntent, remote: string): void {
         .querySelector<HTMLInputElement>("#clone-remote-name")!
         .value.trim();
       if (!cloneRoot || !folderName || !remoteName) {
-        setStatus(
-          "Destination root, folder, and remote name are required.",
-          "error",
+        cloneStatus.textContent =
+          "Destination root, folder, and remote name are required.";
+        cloneStatus.className = "inline-status error";
+        localStorage.setItem(
+          "openrepo.last-diagnostic",
+          JSON.stringify({
+            time: new Date().toISOString(),
+            tone: "error",
+            message: cloneStatus.textContent,
+          }),
         );
         return;
       }
-      setStatus("Cloning repository…", "neutral");
+      button.disabled = true;
+      button.textContent = "Cloning…";
+      cloneStatus.textContent =
+        "Cloning the repository. Authentication may open in another window.";
+      cloneStatus.className = "inline-status neutral";
+      localStorage.setItem(
+        "openrepo.last-diagnostic",
+        JSON.stringify({
+          time: new Date().toISOString(),
+          tone: "neutral",
+          message: cloneStatus.textContent,
+        }),
+      );
       try {
         const destination = await invoke<string>("clone_repository", {
           remote,
@@ -261,7 +293,18 @@ function renderCloneFlow(intent: RepoIntent, remote: string): void {
         });
         setStatus(`Cloned and opened ${destination}.`, "success");
       } catch (error) {
-        setStatus(String(error), "error");
+        button.disabled = false;
+        button.textContent = "Try clone again";
+        cloneStatus.textContent = String(error);
+        cloneStatus.className = "inline-status error";
+        localStorage.setItem(
+          "openrepo.last-diagnostic",
+          JSON.stringify({
+            time: new Date().toISOString(),
+            tone: "error",
+            message: cloneStatus.textContent,
+          }),
+        );
       }
     });
 }

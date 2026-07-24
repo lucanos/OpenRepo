@@ -272,17 +272,23 @@ fn clone_repository(
         return Err("The destination already exists.".into());
     }
 
-    let status = Command::new("git")
+    let output = Command::new("git")
         .arg("clone")
         .arg("--origin")
         .arg(&remote_name)
         .arg("--")
         .arg(&remote)
         .arg(&destination)
-        .status()
+        .output()
         .map_err(|error| format!("Could not start Git: {error}"))?;
-    if !status.success() {
-        return Err(format!("Git clone failed with status {status}."));
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let detail = stderr.trim();
+        return Err(if detail.is_empty() {
+            format!("Git clone failed with status {}.", output.status)
+        } else {
+            format!("Git clone failed: {detail}")
+        });
     }
 
     launch_smartgit(&destination, smartgit_path)?;

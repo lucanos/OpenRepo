@@ -1,6 +1,6 @@
 {
   "name": "openrepo",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Reference broker for the vendor-neutral repo: URI scheme.",
   "license": "MIT",
