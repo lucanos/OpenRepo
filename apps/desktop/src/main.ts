@@ -36,7 +36,15 @@ root.innerHTML = `
         <p>Open repository links in the tools you choose.</p>
       </div>
     </div>
-    <div class="client-badge"><span></span> SmartGit</div>
+    <div class="header-actions">
+      <div class="client-badge"><span></span> SmartGit</div>
+      <button id="open-settings" class="icon-button" type="button" aria-label="Open preferences" title="Preferences">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z" />
+        </svg>
+      </button>
+    </div>
   </header>
 
   <section id="request" class="request-card" aria-live="polite">
@@ -53,17 +61,18 @@ root.innerHTML = `
     </div>
   </section>
 
-  <details class="settings-card">
-    <summary>
-      <span class="summary-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z" />
-        </svg>
-      </span>
-      <span><strong>Preferences</strong><small>Repository discovery, connections and client behavior</small></span>
-      <span class="chevron" aria-hidden="true">⌄</span>
-    </summary>
+  <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
+    <div class="dialog-shell">
+      <header class="dialog-header">
+        <div>
+          <p class="eyebrow">OpenRepo</p>
+          <h2 id="settings-title">Preferences</h2>
+          <p>Repository discovery, connections and client behavior</p>
+        </div>
+        <button id="close-settings" class="icon-button" type="button" aria-label="Close preferences">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
+        </button>
+      </header>
     <div class="settings-content">
       <div class="section-heading">
         <h3>Repository discovery</h3>
@@ -107,7 +116,8 @@ root.innerHTML = `
         <p id="settings-status" class="inline-status" role="status" aria-live="polite"></p>
       </div>
     </div>
-  </details>
+    </div>
+  </dialog>
 
   <footer>
     Reference handler for the vendor-neutral <code>repo:</code> URI scheme
@@ -130,6 +140,8 @@ const unavailableClientInput = document.querySelector<HTMLSelectElement>(
 const requestPanel = document.querySelector<HTMLElement>("#request")!;
 const settingsStatus =
   document.querySelector<HTMLParagraphElement>("#settings-status")!;
+const settingsDialog =
+  document.querySelector<HTMLDialogElement>("#settings-dialog")!;
 
 rootsInput.value = localStorage.getItem("openrepo.roots") ?? "";
 smartGitInput.value = localStorage.getItem("openrepo.smartgit") ?? "";
@@ -139,6 +151,20 @@ clientHintInput.value =
   localStorage.getItem("openrepo.client-hints") ?? "honor";
 unavailableClientInput.value =
   localStorage.getItem("openrepo.unavailable-client") ?? "fallback";
+
+document.querySelector("#open-settings")?.addEventListener("click", () => {
+  settingsStatus.textContent = "";
+  settingsStatus.className = "inline-status";
+  settingsDialog.showModal();
+});
+
+document.querySelector("#close-settings")?.addEventListener("click", () => {
+  settingsDialog.close();
+});
+
+settingsDialog.addEventListener("click", (event) => {
+  if (event.target === settingsDialog) settingsDialog.close();
+});
 
 function configuredRoots(): string[] {
   return rootsInput.value

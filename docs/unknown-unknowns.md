@@ -29,3 +29,7 @@
 10. VCS-neutral parsing is distinct from VCS support. OpenRepo can accept an
     `hg`, `svn`, or future locator while clearly reporting that no acquisition
     adapter is installed, rather than accidentally invoking Git.
+11. Remote reachability is not repository existence. Private and enterprise
+    repositories may be invisible to OpenRepo while remaining available
+    through the user's Git credential helper or SSH agent, so the broker must
+    not use an anonymous network preflight as an authorization gate.

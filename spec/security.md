@@ -20,6 +20,9 @@ an attacker controls every byte of the URI.
   ID as an executable path or infer fallbacks by splitting its slug.
 - Never invoke a shell. Use executable plus argument arrays.
 - Require explicit confirmation and a visible destination before cloning.
+- Do not preflight repository reachability or reject a repository because an
+  anonymous request cannot see it. Authentication belongs to the VCS client
+  and the user's configured credential providers.
 - Do not overwrite a destination or existing remote.
 - Warn before first contact with an untrusted host.
 - Resolve file targets and prove they remain inside the selected working copy.

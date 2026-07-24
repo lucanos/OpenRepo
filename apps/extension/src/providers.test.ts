@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { providerContextForUrl } from "./providers.js";
 
 describe("provider adapters", () => {
@@ -34,6 +34,23 @@ describe("provider adapters", () => {
       remote: "https://bitbucket.org/acme/widget.git",
       remoteName: "bitbucket",
     });
+  });
+
+  it("does not require an anonymous reachability check", () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      expect(
+        providerContextForUrl(
+          new URL("https://github.com/private-company/private-repository"),
+        ),
+      ).toMatchObject({
+        remote: "https://github.com/private-company/private-repository.git",
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("ignores unsupported hosts and non-repository pages", () => {

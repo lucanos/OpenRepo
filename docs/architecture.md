@@ -53,3 +53,10 @@ git clone --origin <validated-name> -- <remote> <destination>
 ```
 
 On success, SmartGit is launched with the new working-copy path.
+
+OpenRepo does not perform an anonymous reachability check before offering or
+starting a clone. A repository may be private, may require an enterprise
+identity, or may use credentials known to Git but not to OpenRepo. The selected
+endpoint is passed directly to Git after confirmation, allowing the user's
+normal credential helper, SSH agent, and interactive authentication flow to
+decide whether access is available.
